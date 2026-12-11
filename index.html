@@ -592,7 +592,7 @@ nav button:active i{transform:scale(.86) translateY(1px)}
 .stk img,.rxp button{transition:transform .14s cubic-bezier(.34,1.56,.64,1)}
 .stk img:active,.rxp button:active{transform:scale(.88)}
 @media(prefers-reduced-motion:reduce){.b,.card.li,nav button i,.stk img,.rxp button{transition:none}}
-</style><link rel="stylesheet" href="stage-update.css"><link rel="stylesheet" href="cards.css"><script src="music.js"></script><script src="song-search.js"></script></head><body>
+</style><link rel="stylesheet" href="stage-update.css"><link rel="stylesheet" href="cards.css"><link rel="stylesheet" href="winter-2026.css"><script src="music.js"></script><script src="song-search.js"></script></head><body>
 <header><b class="logo3d">W</b><span id="sub"></span><button class="b g s" id="sty" aria-label="Оформление"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.4 0 2-1 2-2 0-.6-.3-1.1-.6-1.5-.4-.5-.4-1.5 1.1-1.5H17a4 4 0 0 0 4-4c0-4.4-4-9-9-9z"/><circle cx="7.5" cy="11" r="1"/><circle cx="10" cy="7.5" r="1"/><circle cx="14.5" cy="7.5" r="1"/></svg></button><button class="b g s" id="bell" aria-label="Уведомления"><svg viewBox="0 0 24 24"><path d="M6 17v-6a6 6 0 0 1 12 0v6l1.5 2h-15zM10 21h4"/></svg></button><button class="b g s" id="inst" aria-label="Установка приложения"><svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 11 12 15.5 16.5 11M5 20h14"/></svg></button><button class="b g s" id="who"></button></header>
 <div class="bk"></div><div id="splash"><div id="sface"></div><div class="mcs" id="mcs"></div><div class="wrap"><div class="o">W</div><div class="f">W</div></div><div class="pbar"></div><div class="skip">тап — пропустить</div></div><main id="app"></main><div id="comp"></div>
 <nav id="nav"></nav><div id="modal"></div>
@@ -672,15 +672,26 @@ async function sbFetch(path,opt={}){if(AUTH.s&&AUTH.s.expires_at-Date.now()/1000
   return fetch(API+path,{method:opt.method||"GET",headers:h,body:opt.body,signal:c.signal}).finally(()=>clearTimeout(tm))};
  let r=await go();if(r.status===401&&AUTH.s&&await refresh())r=await go();
  if(r.status===401&&!AUTH.s&&st==="app")setSt("login");return r}
+const WINTER_SEASON=(()=>{
+ const now=new Date();
+ return now.getMonth()===11||(now.getMonth()===0&&now.getDate()<=15);
+})();
+document.documentElement.classList.toggle("winter-season",WINTER_SEASON);
+
 const JH={"Content-Type":"application/json"};
-async function load(){const rows=[];try{for(let o=0;;o+=1000){const r=await sbFetch(`/rest/v1/items?select=id,col,data&order=created_at.asc&limit=1000&offset=${o}`);
+async function load(){const rows=[];try{for(let o=0;;o+=1000){const r=await sbFetch(`/rest/v1/items?select=id,col,data,created_at&order=created_at.asc,id.asc&limit=1000&offset=${o}`);
   if(!r.ok){toast("Ошибка загрузки: "+r.status);return}const j=await r.json();rows.push(...j);if(j.length<1000)break}}catch{toast("Нет связи с сервером — показаны сохранённые данные");return}
- const n={};COLS.forEach(c=>n[c]=[]);rows.forEach(x=>n[x.col]&&n[x.col].push({...x.data,id:x.id}));
+ const n={};COLS.forEach(c=>n[c]=[]);rows.forEach(row=>{
+  if(!n[row.col])return;
+  const item={...row.data,id:row.id};
+  if(row.col==="songs")item.createdAt=row.created_at;
+  n[row.col].push(item);
+ });
  COLS.forEach(c=>{D[c]=n[c];chk(c);LS.s("w_"+c,D[c])});const mp=D.profiles.find(p=>p.uid===(user&&user.id));if(mp&&mp.name)me=mp.name;render();try{checkDue()}catch{}}
 const kick=()=>{clearTimeout(rt);rt=setTimeout(load,300)};
 async function poll(){if(document.hidden||st!=="app")return;try{const r=await sbFetch("/rest/v1/items?select=updated_at&order=updated_at.desc&limit=1",{headers:{Prefer:"count=exact"}});if(!r.ok)return;
  const j=await r.json(),s=((r.headers.get("content-range")||"").split("/")[1]||"")+"|"+((j[0]&&j[0].updated_at)||"");if(sig&&s!==sig)kick();sig=s}catch{}}
-async function save(c,o,quiet){if(!o.id){o.ts=Date.now();o.by=o.by||me;o.uid=o.uid||(user&&user.id)}o.id=o.id||uid();const{id,...body}=o;
+async function save(c,o,quiet){if(!o.id){o.ts=Date.now();o.by=o.by||me;o.uid=o.uid||(user&&user.id)}o.id=o.id||uid();const{id,createdAt,...body}=o;
  const i=D[c].findIndex(x=>x.id==id),previous=i>=0?D[c][i]:null;const rollback=()=>{const at=D[c].findIndex(x=>x.id===id);if(at<0||D[c][at]!==o)return;if(previous)D[c][at]=previous;else D[c].splice(at,1);LS.s("w_"+c,D[c])};i<0?D[c].push(o):D[c][i]=o;quiet||render();
  try{const r=await sbFetch("/rest/v1/items",{method:"POST",headers:{...JH,Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({id,col:c,data:body,updated_at:new Date().toISOString()})});
   if(!r.ok){rollback();toast("Не сохранилось: "+(await r.text()).slice(0,120));quiet||render();return false}LS.s("w_"+c,D[c]);return true}catch{rollback();toast("Нет связи — запись не сохранилась");quiet||render();return false}}
@@ -817,20 +828,36 @@ function libraryCardsHeader(){
  const upcoming=D.setlists.filter(l=>l.date&&new Date(l.date+"T23:59:59")>=today).sort((a,b)=>(a.date+(a.start||"00:00")).localeCompare(b.date+(b.start||"00:00")))[0];
  const when=upcoming?new Date(upcoming.date+"T00:00:00").toLocaleDateString("ru",{weekday:"long",day:"numeric",month:"long"}):"Создадим программу?";
  const count=upcoming?.songs?.length||0,prayers=(upcoming?.prayers||[]).filter(Boolean).length;
- return `<div class="library-intro"><span class="eyebrow">ВМЕСТЕ ПРОСЛАВЛЯЕМ ХРИСТА</span><h1>Поём<br><span>Господу.</span></h1></div><div class="library-bento"><button class="service-card" onclick="${upcoming?`openProgram('${upcoming.id}')`:"openCalendar()"}"><span class="service-pill">${upcoming?"Ближайшее служение":"Программа служения"}</span><strong>${esc(upcoming?.name||"Новая встреча")}</strong><span class="service-date">${esc(when)}${upcoming?.start?" · "+esc(upcoming.start):""}</span><span class="service-bottom"><span>Песен: ${count}${prayers?" · молитв: "+prayers:""}</span><span class="service-arrow" aria-hidden="true">↗</span></span></button><button class="med-card" onclick="medOpen()"><span class="med-paw" aria-hidden="true">${window.MEDFACE?window.MEDFACE.replace('id="medface"','class="med-avatar"'):"🐾"}</span><strong>Мед<br>рядом</strong><span>Найти и добавить песню</span><span aria-hidden="true">↗</span></button></div>`;
+ return `<div class="library-intro">${WINTER_SEASON?'<span class="winter-garnish" aria-hidden="true"><i></i><b></b><em></em><em></em></span>':""}<span class="eyebrow">ВМЕСТЕ ПРОСЛАВЛЯЕМ ХРИСТА</span><h1>Поём<br><span>Господу.</span></h1></div><div class="library-bento"><button class="service-card" onclick="${upcoming?`openProgram('${upcoming.id}')`:"openCalendar()"}"><span class="service-pill">${upcoming?"Ближайшее служение":"Программа служения"}</span><strong>${esc(upcoming?.name||"Новая встреча")}</strong><span class="service-date">${esc(when)}${upcoming?.start?" · "+esc(upcoming.start):""}</span><span class="service-bottom"><span>Песен: ${count}${prayers?" · молитв: "+prayers:""}</span><span class="service-arrow" aria-hidden="true">↗</span></span></button><button class="med-card" onclick="medOpen()"><span class="med-paw" aria-hidden="true">${window.MEDFACE?window.MEDFACE.replace('id="medface"','class="med-avatar"'):"🐾"}</span><strong>Мед<br>рядом</strong><span>Найти и добавить песню</span><span aria-hidden="true">↗</span></button></div>`;
 }
 window.openCalendar=()=>{tab="sets";view=null;LS.s("w_tab",tab);render();pgIn()};
 window.openProgram=id=>{tab="sets";view={l:id};LS.s("w_tab",tab);render();pgIn()};
 // SONGS
+const songTitleOrder=new Intl.Collator("ru",{sensitivity:"base",numeric:true});
+const songAddedAt=song=>Date.parse(song.createdAt)||Number(song.ts)||0;
+let songSort=LS.g("w_song_sort","title")==="recent"?"recent":"title";
+
 function vSongs(){const a=$("#app");
  if(view&&view.s){const s=D.songs.find(x=>x.id==view.s);if(!s){view=null;return vSongs()}view.t=personalTranspose(s.id);view.md=view.md||LS.g("w_song_mode","all");
   a.innerHTML=`<div class="row"><button class="b g s" onclick="view=null;render()">← Назад</button><span class="sp"></span><button class="b g s" onclick="editSong('${s.id}')">Изменить</button></div>
   <h2>${esc(s.title)}</h2><div class="mut">${esc(s.artist)} ${s.key?`<span class="tag">${esc(tch(s.key,view.t))}</span>`:""}${s.bpm?`<span class="tag">${esc(s.bpm)} bpm</span>`:""}</div>
   <div class="row" style="margin:10px 0"><select class="ttsel sp" style="margin:0" onchange="setPersonalTranspose(+this.value)" aria-label="Моя тональность">${Array.from({length:23},(_,i)=>i-11).map(n=>`<option value="${n}" ${n===view.t?"selected":""}>${n===0?"Оригинал":(n>0?"+"+n+" вверх":n+" вниз")}${s.key&&n?" → "+tch(s.key,n):""}</option>`).join("")}</select>${s.link?linkChip(s.link):""}</div>
   ${songModeButtons()}<div class="card"><pre class="song">${view.md==="all"?rsong(s.text||"",view.t):vsong(s,view.md,view.t)}</pre></div>`;return}
- const L=D.songs.filter(s=>(s.title+s.artist).toLowerCase().includes(q.toLowerCase())).sort((x,y)=>x.title.localeCompare(y.title));
- a.innerHTML=`${libraryCardsHeader()}<div class="library-toolbar"><h2>Ваши песни <span class="mut">${D.songs.length}</span></h2><button class="b g" onclick="editSong()" aria-label="Добавить песню вручную">＋</button></div><label class="song-search"><span aria-hidden="true">⌕</span><input id="q" placeholder="Название или исполнитель…" aria-label="Поиск песен" value="${esc(q)}"></label>`+
+ const query=q.trim().toLowerCase();
+ const L=D.songs.filter(s=>((s.title||"")+" "+(s.artist||"")).toLowerCase().includes(query));
+ L.sort((x,y)=>(songSort==="recent"?songAddedAt(y)-songAddedAt(x):0)||songTitleOrder.compare(x.title,y.title));
+ a.innerHTML=`${libraryCardsHeader()}<div class="library-toolbar"><h2>Ваши песни <span class="mut">${D.songs.length}</span></h2><button class="b g" onclick="editSong()" aria-label="Добавить песню вручную">＋</button></div><label class="song-search"><span aria-hidden="true">⌕</span><input id="q" placeholder="Название или исполнитель…" aria-label="Поиск песен" value="${esc(q)}"></label>
+ <div class="seg song-order" role="group" aria-label="Сортировка песен">
+  <button type="button" class="${songSort==="title"?"on":""}" aria-pressed="${songSort==="title"}" data-song-sort="title">По алфавиту</button>
+  <button type="button" class="${songSort==="recent"?"on":""}" aria-pressed="${songSort==="recent"}" data-song-sort="recent">Сначала новые</button>
+ </div>`+
  (L.length?`<div class="song-card-list">${L.map((s,i)=>`<button class="card song-card" onclick="view={s:'${s.id}',t:0};render()"><span class="song-number">${String(i+1).padStart(2,"0")}</span><span class="song-card-copy"><b>${esc(s.title)}</b><span class="mut">${esc(s.artist||"Песня группы")}</span></span><span class="song-key">${esc(s.key||"—")}</span><span aria-hidden="true">›</span></button>`).join("")}</div>`:`<div class="empty">Песен пока нет.<br>Добавьте первую песню с Медoм или вручную.</div>`);
+ a.querySelectorAll("[data-song-sort]").forEach(button=>button.onclick=()=>{
+  songSort=button.dataset.songSort;
+  LS.s("w_song_sort",songSort);
+  vSongs();
+  a.querySelector('[data-song-sort="'+songSort+'"]').focus({preventScroll:true});
+ });
  const i=$("#q");i.oninput=e=>{q=e.target.value;vSongs();const n=$("#q");n.focus();n.setSelectionRange(q.length,q.length)}}
 window.editSong=id=>{const s=D.songs.find(x=>x.id==id)||{};
  modal(`<h2>${id?"Песня":"Новая песня"}</h2><input id="f1" placeholder="Название" value="${esc(s.title)}"><input id="f2" placeholder="Автор / группа" value="${esc(s.artist)}">
@@ -1076,9 +1103,28 @@ const FR={"eugenialiashchynska@gmail.com":"Женя","misevicdasa588@gmail.com":
 function splText(){const em=String((AUTH.s&&AUTH.s.user&&AUTH.s.user.email)||LS.g("w_email","")||"").toLowerCase();let L=SPL_P[em];
  if(FR[em]){const a=FR[em],o=Object.values(FR).filter(n=>n!==a);L=["помолишься после 2","помолишься после 2","помолишься после 2. А пока — улыбнись!",`${a}, ${o[0]} и ${o[1]} — три подруги, один хор`,`${o[0]} и ${o[1]} уже ждут, ${a}!`,"Подруги на связи — вокал в безопасности","Сплетни — после репетиции. Наверное.","Если смеётесь на репетиции — это бэк-вокал","Чат подруг: 99+. Репетиция: 0","Лучшие терции у подруг!",`${a}, обними подруг — потом аккорды`,"Три подруги — одна гармония"]}
  const pool=L&&Math.random()<.85?L:SPL_G,last=LS.g("w_spl","");let x=pool[Math.floor(Math.random()*pool.length)];if(pool.length>1&&x===last)x=pool[(pool.indexOf(x)+1)%pool.length];LS.s("w_spl",x);return x}
+const WINTER_GREETINGS=[
+ "Рождественский сетлист почти готов. Мед пересчитывает мандарины…",
+ "Христос родился! Ура, даже Мед попал в тональность.",
+ "Раз, два, три, четыре… Мед, мандарин — не медиатор!",
+ "Греем голоса к Рождеству. Мандарины уже на бэк-вокале.",
+ "Вифлеемская звезда на месте. Кто видел каподастр?"
+];
+
+function winterSnow(){
+ return '<div class="winter-snow" aria-hidden="true">'+Array.from({length:22},(_,i)=>
+  `<i style="--x:${(i*53+7)%100}%;--size:${2+i%4}px;--fall:${10+i%7}s;--delay:-${(i*13)%17}s;--drift:${i%2?34:-29}px"></i>`
+ ).join("")+'</div>';
+}
+
 function splash(done){
  const s=$("#splash");if(!s){done&&done();return}let ended=false;
- s.innerHTML=`<div class="welcome-content"><div class="welcome-mark" aria-hidden="true">W</div><div class="welcome-label">ВМЕСТЕ ПРОСЛАВЛЯЕМ ХРИСТА</div><p class="welcome-greeting">${esc(splText())}</p><div class="loading-orbit" role="status" aria-label="Загрузка приложения"></div></div><button class="welcome-skip">Продолжить →</button>`;
+ const art=WINTER_SEASON
+  ?`<div class="winter-play" aria-hidden="true"><span class="winter-w">W</span>${window.MEDFACE.replace('id="medface"','class="med-avatar"').replace('data-mood="wake"','data-mood="happy"')}<i class="winter-fruit"></i></div>`
+  :'<div class="welcome-mark" aria-hidden="true">W</div>';
+ const day=Math.floor((Date.now()+3*3600000)/86400000);
+ const greeting=WINTER_SEASON?WINTER_GREETINGS[day%WINTER_GREETINGS.length]:splText();
+ s.innerHTML=`${WINTER_SEASON?winterSnow():""}<div class="welcome-content">${art}<div class="welcome-label">${WINTER_SEASON?"С РОЖДЕСТВОМ ХРИСТОВЫМ":"ВМЕСТЕ ПРОСЛАВЛЯЕМ ХРИСТА"}</div><p class="welcome-greeting">${esc(greeting)}</p><div class="loading-orbit" role="status" aria-label="Загрузка приложения"></div></div><button class="welcome-skip">Продолжить →</button>`;
  const finish=()=>{if(ended)return;ended=true;s.classList.add("welcome-out");setTimeout(()=>{s.remove();done&&done()},250)};
  s.querySelector(".welcome-skip").onclick=finish;s.onclick=e=>{if(e.target===s)finish()};setTimeout(finish,matchMedia("(prefers-reduced-motion: reduce)").matches?1200:2400);
 }
@@ -1298,6 +1344,12 @@ const FACE=`<svg id="medface" viewBox="0 0 120 120" data-mood="wake" aria-hidden
 <path class="m-ear m-ear-l" d="M42 17Q22 19 19.5 38Q18 53 27 55Q36 56.5 40.5 41.5Q44 27 42 17z" fill="url(#mearg)" stroke="#3a2415" stroke-width="2.6" style="transform-origin:42px 18px"/>
 <path class="m-ear m-ear-r" d="M78 17q20 2 22.5 21q1.5 15-7.5 17Q84 56.5 79.5 41.5Q76 27 78 17z" fill="url(#mearg)" stroke="#3a2415" stroke-width="2.6" style="transform-origin:78px 18px"/>
 <ellipse cx="60" cy="38" rx="29" ry="26" fill="url(#mfur)" stroke="#3a2415" stroke-width="2.6"/>
+${WINTER_SEASON?`<g class="winter-med-hat" stroke-linejoin="round">
+ <path d="M37 24Q39 8 56 5Q73 1 88 17L94 26L84 26Q79 19 75 19L78 25Z" fill="#d93a50" stroke="#901b35" stroke-width="2"/>
+ <path d="M44 16Q57 5 69 9" fill="none" stroke="#ff8492" stroke-width="2" stroke-linecap="round"/>
+ <path d="M36 22Q54 15 77 19Q82 20 82 25Q82 30 77 29Q58 25 38 31Q33 31 33 27Q33 24 36 22Z" fill="#fff5ee" stroke="#e9b9be" stroke-width="1.5"/>
+ <circle cx="92" cy="27" r="6" fill="#fff5ee" stroke="#e9b9be" stroke-width="1.5"/>
+ </g>`:""}
 <path class="m-brow" d="M43 30.5q6-3.8 11.5-1.4M65.5 29.1q5.5-2.4 11.5 1.4" stroke="#8a5a1d" stroke-width="2.4" stroke-linecap="round" fill="none"/>
 <g class="m-open"><g class="m-pup"><g class="m-blink">
 <ellipse cx="49" cy="40" rx="5.5" ry="6" fill="#241608"/><ellipse cx="71" cy="40" rx="5.5" ry="6" fill="#241608"/>
@@ -1609,6 +1661,7 @@ function onMic(){
  }catch(e){toast("Голосовой ввод недоступен");stopRec()}
 }
 })();
+if(WINTER_SEASON)document.body.insertAdjacentHTML("afterbegin",winterSnow());
 window.__ok=1;render();boot();
 /* самопроверка: залита ли папка stickers/ на хостинг */(function(){const i=new Image(),t=setTimeout(f,9000);function f(){clearTimeout(t);console.warn("[W] Папка stickers/ не найдена на хостинге — залейте папку stickers/ целиком");try{if(!sessionStorage.getItem("w_stk_warn")){sessionStorage.setItem("w_stk_warn","1");toast("Стикеры не загрузились: на хостинге нет папки stickers/ — залейте её целиком")}}catch(e){}}i.onload=function(){clearTimeout(t)};i.src="stickers/s001.webp?chk="+Date.now()})();if("serviceWorker" in navigator)addEventListener("load",()=>{const sw=navigator.serviceWorker,had=!!sw.controller;sw.register("sw.js",{updateViaCache:"none"}).catch(()=>{});let rld=false;sw.addEventListener("controllerchange",()=>{if(rld||!had)return;rld=true;location.reload()});addEventListener("visibilitychange",()=>{if(!document.hidden)sw.getRegistrations().then(rs=>rs.forEach(r=>{try{r.update()}catch{}})).catch(()=>{})})});splash(()=>{if(!standalone&&!LS.g("w_guide",0))guide()});
 
